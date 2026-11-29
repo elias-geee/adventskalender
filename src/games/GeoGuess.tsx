@@ -93,7 +93,7 @@ export default function GeoGuess({ day, content, solved, onSolved }: GameProps<G
       </div>
       <Photo src={round.img} alt="Wo ist das?" />
 
-      <MapContainer key={roundIdx} className="map" center={center} zoom={zoom} scrollWheelZoom>
+      <MapContainer key={roundIdx} className="map" center={center} zoom={zoom} zoomSnap={0.25} scrollWheelZoom>
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

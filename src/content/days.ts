@@ -152,11 +152,11 @@ export const DAYS: Day[] = [
   {
     day: 9,
     title: 'Geo-Guessr',
-    intro: 'Wo wurde dieses Foto gemacht? 6 Orte – setz deinen Pin so genau wie möglich. Je näher, desto mehr Punkte, hier zählt jede Strasse.',
+    intro: 'Wo wurde dieses Foto gemacht? 7 Orte – setz deinen Pin so genau wie möglich. Je näher, desto mehr Punkte, hier zählt jede Strasse.',
     content: {
       type: 'geo',
-      center: [47.37, 8.1],
-      zoom: 8,
+      center: [47.38, 8.38],
+      zoom: 7.6,
       scaleKm: 10,
       rounds: [
         { img: 'img/geo1-1.jpg', lat: 47.5581227, lng: 7.58677, caption: 'Basel – Andreasplatz' },
@@ -165,6 +165,7 @@ export const DAYS: Day[] = [
         { img: 'img/geo1-4.jpg', lat: 47.5616907, lng: 7.5907997, caption: 'Basel – Kleinbasel' },
         { img: 'img/geo1-5.jpg', lat: 47.5909682, lng: 7.5938713, caption: 'Weil am Rhein – Rhein-Center' },
         { img: 'img/geo1-6.jpg', lat: 47.1348878, lng: 8.6139037, caption: 'Oberägeri' },
+        { img: 'img/geo1-7.jpg', lat: 47.6586808, lng: 9.1768472, caption: 'Konstanz – Bahnhofplatz' },
       ],
     },
   },
