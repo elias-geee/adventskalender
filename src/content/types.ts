@@ -78,6 +78,10 @@ export type Song = {
   search?: string
   /** alternativ: eigene Datei, z. B. "audio/song1.mp3" */
   src?: string
+  /** feste Audio-Quellen, der Reihe nach probiert (erst danach die iTunes-Suche) */
+  sources?: string[]
+  /** Cover, das nach dem Auflösen gezeigt wird */
+  artwork?: string
   /** Titel (wird für den Vergleich genutzt und am Ende angezeigt) */
   title: string
   artist: string

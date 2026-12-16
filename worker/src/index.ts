@@ -296,15 +296,36 @@ async function song(url: URL, env: Env) {
   return res
 }
 
-const IMAGE_TYPES: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
-async function image(name: string, env: Env): Promise<Response> {
+const IMAGE_TYPES: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  m4a: 'audio/mp4', mp3: 'audio/mpeg',
+}
+/** Private Dateien aus dem KV-Speicher (Fotos, Song-Schnipsel). Unterstützt Range-Requests, die Safari für Audio braucht. */
+async function image(name: string, req: Request, env: Env): Promise<Response> {
   const ext = name.split('.').pop()?.toLowerCase() ?? ''
-  if (!/^[a-z0-9-]+\.[a-z]+$/.test(name) || !IMAGE_TYPES[ext]) return new Response('Not found', { status: 404 })
-  const data = await env.CONTEXTO_CACHE.get(`img:${name}`, 'arrayBuffer')
+  if (!/^[a-z0-9-]+\.[a-z0-9]+$/.test(name) || !IMAGE_TYPES[ext]) return new Response('Not found', { status: 404 })
+  const data = await env.CONTEXTO_CACHE.get(`img:${name}`, { type: 'arrayBuffer', cacheTtl: 86400 })
   if (!data) return new Response('Not found', { status: 404 })
-  return new Response(data, {
-    headers: { 'Content-Type': IMAGE_TYPES[ext], 'Cache-Control': 'public, max-age=604800', 'X-Robots-Tag': 'noindex' },
-  })
+  const headers: Record<string, string> = {
+    'Content-Type': IMAGE_TYPES[ext],
+    'Cache-Control': 'public, max-age=604800',
+    'Accept-Ranges': 'bytes',
+    'X-Robots-Tag': 'noindex',
+  }
+  const size = data.byteLength
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('Range') ?? '')
+  if (m && (m[1] || m[2])) {
+    let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
+    let end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
+    if (start >= size || start > end) {
+      return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } })
+    }
+    return new Response(data.slice(start, end + 1), {
+      status: 206,
+      headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': String(end - start + 1) },
+    })
+  }
+  return new Response(data, { headers: { ...headers, 'Content-Length': String(size) } })
 }
 
 // ---------------------------------------------------------------- Router
@@ -318,7 +339,7 @@ export default {
       new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
     // Private Fotos (nicht im öffentlichen GitHub-Repo): liegen im KV-Speicher unter "img:<name>"
-    if (req.method === 'GET' && url.pathname.startsWith('/img/')) return image(url.pathname.slice(5), env)
+    if (req.method === 'GET' && url.pathname.startsWith('/img/')) return image(url.pathname.slice(5), req, env)
 
     try {
       rateLimit(req.headers.get('CF-Connecting-IP') ?? 'unknown')

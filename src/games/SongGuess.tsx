@@ -35,7 +35,7 @@ async function fromItunes(term: string, song: Song): Promise<Resolved> {
   return { url: hit.previewUrl, artwork: hit.artworkUrl100?.replace('100x100', '400x400') }
 }
 
-/** Holt die 30-s-Vorschau: zuerst direkt bei iTunes, bei Problemen über den Worker (der Treffer cacht). */
+/** Letzte Reserve, wenn keine feste Quelle klappt: live suchen, zuerst direkt bei iTunes, sonst über den Worker. */
 async function resolve(song: Song): Promise<Resolved> {
   if (song.src) return { url: song.src }
   const term = song.search ?? `${song.artist} ${song.title}`
@@ -52,6 +52,9 @@ export default function SongGuess({ day, content, solved, onSolved }: GameProps<
   const [state, setState] = useGameState<State>(day, { idx: 0, stage: 0, guesses: [], results: [] })
   const [res, setRes] = useState<Resolved | null>(null)
   const [loadErr, setLoadErr] = useState(false)
+  // welche feste Quelle gerade probiert wird (gilt nur für den aktuellen Song)
+  const [src, setSrc] = useState({ song: 0, i: 0 })
+  const [retry, setRetry] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
   const [input, setInput] = useState('')
@@ -64,16 +67,36 @@ export default function SongGuess({ day, content, solved, onSolved }: GameProps<
   const result = state.results[state.idx]
   const total = state.results.reduce((s, r) => s + (r.correct ? (STAGES.length - r.stage) * 100 : 0), 0)
 
+  // Feste Quellen der Reihe nach (eigene Kopie beim Worker, dann Apple-Link); erst danach live suchen
+  const sources = song.sources ?? []
+  const srcIdx = src.song === state.idx ? src.i : 0
   useEffect(() => {
     if (finished) return
     let alive = true
     setRes(null)
     setLoadErr(false)
-    resolve(song)
-      .then((r) => alive && setRes(r))
-      .catch(() => alive && setLoadErr(true))
+    if (srcIdx < sources.length) {
+      setRes({ url: sources[srcIdx], artwork: song.artwork })
+    } else {
+      resolve(song)
+        .then((r) => alive && setRes({ ...r, artwork: song.artwork ?? r.artwork }))
+        .catch(() => alive && setLoadErr(true))
+    }
     return () => { alive = false }
-  }, [state.idx, finished, song])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.idx, finished, song, srcIdx, retry])
+
+  /** Aktuelle Quelle lädt nicht → nächste probieren */
+  const nextSource = () => {
+    setPlaying(false)
+    setProgress(0)
+    if (srcIdx < sources.length) setSrc({ song: state.idx, i: srcIdx + 1 })
+    else setLoadErr(true)
+  }
+  const tryAgain = () => {
+    setSrc({ song: state.idx, i: 0 })
+    setRetry((r) => r + 1)
+  }
 
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
 
@@ -95,7 +118,11 @@ export default function SongGuess({ day, content, solved, onSolved }: GameProps<
         raf.current = requestAnimationFrame(tick)
       }
       raf.current = requestAnimationFrame(tick)
-    }).catch(() => setLoadErr(true))
+    }).catch((err: unknown) => {
+      // NotAllowedError = Browser hat Autoplay blockiert (nochmal tippen hilft); alles andere: Quelle kaputt
+      if (err instanceof DOMException && err.name === 'NotAllowedError') return
+      nextSource()
+    })
   }
 
   const finishSong = (correct: boolean, guesses: string[]) => {
@@ -157,7 +184,7 @@ export default function SongGuess({ day, content, solved, onSolved }: GameProps<
         <span className="score-pill"><Icon name="star" /> {total}</span>
       </div>
 
-      {res && <audio ref={audio} src={res.url} preload="auto" />}
+      {res && <audio key={res.url} ref={audio} src={res.url} preload="auto" onError={nextSource} />}
 
       <div className="player" style={{ marginTop: 16 }}>
         <div className={`cover ${playing ? 'playing' : ''}`} style={{ background: 'var(--pink)' }}>
@@ -174,7 +201,10 @@ export default function SongGuess({ day, content, solved, onSolved }: GameProps<
         </div>
 
         {loadErr ? (
-          <div className="bubble">Der Song lädt gerade nicht. Versuch es später nochmal.</div>
+          <div className="bubble">
+            Der Song lädt gerade nicht.{' '}
+            <button className="btn white small" onClick={tryAgain}>Nochmal versuchen <Icon name="refresh" /></button>
+          </div>
         ) : !res ? (
           <Loading text="Song wird geladen" />
         ) : (
